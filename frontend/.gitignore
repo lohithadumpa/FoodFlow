@@ -17,6 +17,8 @@ dist-ssr
 .env.*
 !.env.example
 !.env.*.example
+# Shared local-development defaults (contains only http://localhost, no secrets)
+
 
 # Vercel local metadata
 .vercel

@@ -29,6 +29,7 @@ lerna-debug.log*
 .env.*
 !.env.example
 !.env.*.example
+# Shared local-development defaults (contains only http://localhost, no secrets)
 *.local
 *.pem
 *.key

@@ -237,6 +237,15 @@ export default function Home() {
             </div>
           </div>
 
+          {foodCategoriesState.error && (
+            <div className="alert alert-warning food-toolbar-error" role="alert">
+              <span>Category filters couldn&apos;t load. {foodCategoriesState.error}</span>
+              <button type="button" className="btn btn-outline btn-sm" onClick={foodCategoriesState.reload}>
+                Retry
+              </button>
+            </div>
+          )}
+
           {foodsState.loading && !foodsState.data ? (
             <PageLoader label="Finding delicious dishes…" />
           ) : foodsState.error ? (

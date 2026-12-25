@@ -57,6 +57,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Public auth endpoints (profile endpoints below still require a valid token)
                         .requestMatchers("/api/auth/login", "/api/auth/register").permitAll()
+                        // Public health check for uptime monitors / hosting platforms
+                        .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                         // Public catalog browsing (read-only)
                         .requestMatchers(HttpMethod.GET, "/api/restaurants/**", "/api/foods/**", "/api/categories/**").permitAll()
                         // API docs
@@ -87,7 +89,9 @@ public class SecurityConfig {
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
         configuration.setExposedHeaders(List.of("Authorization"));
-        configuration.setAllowCredentials(true);
+        // Authentication uses a Bearer token in the Authorization header (not cookies),
+        // so cross-origin credentials are disabled to avoid wildcard-with-credentials risk.
+        configuration.setAllowCredentials(false);
         configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

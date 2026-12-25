@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Public, read-only catalog browsing (home page, restaurant listing, food search).
@@ -46,15 +48,11 @@ public class CatalogService {
     public List<RestaurantDtos.RestaurantSummary> listRestaurants(String search, String category, String sort) {
         List<Restaurant> restaurants = restaurantRepository.findByStatusOrderByAvgRatingDesc(RestaurantStatus.APPROVED);
 
-        String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         String cat = category == null ? "" : category.trim();
 
         List<Restaurant> filtered = restaurants.stream()
-                .filter(r -> q.isEmpty()
-                        || contains(r.getName(), q)
-                        || contains(r.getCuisine(), q)
-                        || contains(r.getCity(), q)
-                        || contains(r.getDescription(), q))
+                .filter(r -> matchesSearch(search,
+                        r.getName(), r.getCuisine(), r.getCity(), r.getDescription()))
                 .filter(r -> cat.isEmpty()
                         || (r.getCategory() != null && r.getCategory().getName().equalsIgnoreCase(cat)))
                 .toList();
@@ -95,17 +93,20 @@ public class CatalogService {
         List<FoodItem> foods = foodItemRepository
                 .findByAvailableTrueAndRestaurantStatusOrderByNameAsc(RestaurantStatus.APPROVED);
 
-        String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         String cat = category == null ? "" : category.trim();
+        String query = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
 
         return foods.stream()
                 .filter(f -> restaurantId == null || f.getRestaurant().getId().equals(restaurantId))
                 .filter(f -> cat.isEmpty() || f.getCategory().getName().equalsIgnoreCase(cat))
-                .filter(f -> q.isEmpty()
-                        || contains(f.getName(), q)
-                        || contains(f.getDescription(), q)
-                        || contains(f.getCategory().getName(), q)
-                        || contains(f.getRestaurant().getName(), q))
+                .filter(f -> matchesSearch(search,
+                        f.getName(), f.getDescription(), f.getCategory().getName(),
+                        f.getRestaurant().getName()))
+                .sorted(Comparator
+                        .comparingInt((FoodItem f) -> -relevanceScore(query,
+                                f.getName(), f.getDescription(), f.getCategory().getName(),
+                                f.getRestaurant().getName()))
+                        .thenComparing(FoodItem::getName, String.CASE_INSENSITIVE_ORDER))
                 .map(mapper::toFoodItemResponse)
                 .toList();
     }
@@ -135,7 +136,51 @@ public class CatalogService {
                 .toList();
     }
 
-    private boolean contains(String value, String query) {
-        return value != null && value.toLowerCase(Locale.ROOT).contains(query);
+    /**
+     * Ranks dishes whose name matches the query above matches that only appear
+     * in the category, description or restaurant name.
+     */
+    private int relevanceScore(String query, String name, String description, String category, String restaurantName) {
+        if (query.isEmpty()) {
+            return 0;
+        }
+        String n = lower(name);
+        String d = lower(description);
+        String c = lower(category);
+        String r = lower(restaurantName);
+        int score = n.contains(query) ? 100 : 0;
+        for (String term : query.split("\\s+")) {
+            if (n.contains(term)) score += 10;
+            if (c.contains(term)) score += 4;
+            if (d.contains(term)) score += 2;
+            if (r.contains(term)) score += 1;
+        }
+        return score;
+    }
+
+    private String lower(String value) {
+        return value == null ? "" : value.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Multi-word search: every whitespace-separated term must appear in at least
+     * one searchable field. For example "Chicken Biryani" matches
+     * "Hyderabadi Chicken Dum Biryani" even though the words are not adjacent.
+     */
+    private boolean matchesSearch(String query, String... fields) {
+        if (query == null || query.isBlank()) {
+            return true;
+        }
+        String haystack = Stream.of(fields)
+                .filter(value -> value != null && !value.isBlank())
+                .collect(Collectors.joining(" "))
+                .toLowerCase(Locale.ROOT);
+        String[] terms = query.trim().toLowerCase(Locale.ROOT).split("\\s+");
+        for (String term : terms) {
+            if (!haystack.contains(term)) {
+                return false;
+            }
+        }
+        return true;
     }
 }

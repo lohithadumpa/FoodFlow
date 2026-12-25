@@ -9,11 +9,11 @@ npm install
 npm run dev
 ```
 
-The dev server runs on `http://localhost:5173` and proxies `/api` to the local Spring Boot backend on `http://localhost:8080` (override with `VITE_DEV_PROXY_TARGET`). See the root [`README.md`](../README.md) for full setup instructions.
+The dev server runs on `http://localhost:5173`. `frontend/.env.development` sets `VITE_API_URL=http://localhost:8080/api`, so local development calls the local Spring Boot backend directly (CORS already allows `http://localhost:5173`). If `.env.development` is removed, the client falls back to `/api` and Vite proxies it to `http://localhost:8080` (override with `VITE_DEV_PROXY_TARGET`). See the root [`README.md`](../README.md) for full setup instructions.
 
 ## Environment variables
 
-Copy `.env.example` to `.env` for local overrides, or configure variables in your hosting dashboard.
+`.env.development` is committed with the local backend URL (`http://localhost:8080/api`) and contains no secrets. Do **not** commit `.env.local` or `.env.production`; configure production values in Vercel.
 
 | Variable | When | Description |
 |----------|------|-------------|

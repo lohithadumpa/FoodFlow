@@ -220,10 +220,10 @@ Open `http://localhost:5173`. Vite proxies `/api` to `http://localhost:8080`, so
 
 API configuration:
 
-- **Local development:** leave `VITE_API_URL` unset; requests go to `/api` and Vite proxies them to the backend.
-- **Production / Vercel:** set `VITE_API_URL` to the deployed backend origin (for example `https://foodflow-api.onrender.com`) or its full `/api` URL (`https://foodflow-api.onrender.com/api`). The client normalizes both forms.
+- **Local development:** `frontend/.env.development` is committed and sets `VITE_API_URL=http://localhost:8080/api`; `npm run dev` loads it automatically and calls the local backend directly (CORS allows `http://localhost:5173`). If that file is removed, requests fall back to `/api` and Vite proxies them to the backend.
+- **Production / Vercel:** set `VITE_API_URL` in the Vercel dashboard to the deployed backend origin (for example `https://foodflow-api.onrender.com`) or its full `/api` URL (`https://foodflow-api.onrender.com/api`). The client normalizes both forms.
 - `VITE_DEV_PROXY_TARGET` (optional) overrides the local Vite proxy target; it is not used in production builds.
-- Copy `frontend/.env.example` to `frontend/.env` if you want local overrides. Never put secrets in `VITE_*` variables.
+- Do not commit `.env.local` or `.env.production`; use `frontend/.env.example` as a template. Never put secrets in `VITE_*` variables.
 
 Production build / preview:
 
@@ -390,7 +390,9 @@ node scripts/api-test.mjs
 
 ## 12. Deployment (GitHub + Vercel + Separate Backend)
 
-Vercel hosts the **Vite frontend only**. Spring Boot and MySQL must run on separate hosting; the deployed frontend calls the backend directly using `VITE_API_URL`, and the backend allows the Vercel domain through `CORS_ORIGINS`.
+Vercel hosts the **Vite frontend only** at `https://food-flow-umber-seven.vercel.app`. Spring Boot and MySQL must run on separate hosting; the deployed frontend calls the backend directly using `VITE_API_URL`, and the backend allows the Vercel domain through `CORS_ORIGINS`.
+
+> **Current deployment note:** the Vercel project must have `VITE_API_URL` set to a live Spring Boot backend, and that backend must be deployed before dishes can load in production. If `VITE_API_URL` is missing, Vercel's build guard now fails the build with an explicit message instead of publishing a frontend that calls its own `/api` path.
 
 ### 12.1 Recommended free architecture
 
@@ -415,12 +417,15 @@ Vercel hosts the **Vite frontend only**. Spring Boot and MySQL must run on separ
 | `DB_USERNAME` | Yes | Database user |
 | `DB_PASSWORD` | Yes | Database password |
 | `JWT_SECRET` | Yes | Random string of at least 32 characters |
-| `CORS_ORIGINS` | Yes | `https://YOUR_PROJECT.vercel.app,https://*.vercel.app` |
+| `CORS_ORIGINS` | Yes | `https://food-flow-umber-seven.vercel.app` (add `,https://*.vercel.app` only if you want preview deployments allowed) |
 | `ADMIN_PASSWORD` | Yes | Strong password for the seeded admin account |
 | `ADMIN_EMAIL` | No | Defaults to `admin@foodflow.com` |
 | `SERVER_PORT` / `PORT` | No | Platform sets `PORT`; otherwise defaults to `8080` |
 
-4. Confirm the backend is publicly reachable, for example `https://YOUR_BACKEND/api/foods` returns JSON with `200`. Swagger UI is at `/swagger-ui.html`.
+4. Confirm the backend is publicly reachable:
+   - `https://YOUR_BACKEND/api/health` returns `{"status":"UP","database":"UP",...}` with `200`.
+   - `https://YOUR_BACKEND/api/foods` returns a JSON array with `200`.
+   - Swagger UI is at `/swagger-ui.html`.
 
 ### 12.3 Deploy the frontend on Vercel
 
@@ -432,11 +437,11 @@ Vercel hosts the **Vite frontend only**. Spring Boot and MySQL must run on separ
    - **Install Command:** `npm install`
    - **Build Command:** `npm run build`
    - **Output Directory:** `dist`
-4. Add Environment Variable for Production (and Preview/Development if desired):
+4. Add Environment Variable for **Production** and **Preview** (Vercel injects `VITE_*` values at build time):
    - `VITE_API_URL` = `https://YOUR_BACKEND` (or `https://YOUR_BACKEND/api`)
-5. Click **Deploy**. `frontend/vercel.json` contains the build settings and the SPA rewrite to `/index.html`, so routes such as `/restaurants/1`, `/login`, `/checkout`, `/admin/dashboard` work on refresh and direct navigation.
+5. Click **Deploy**. `frontend/vercel.json` contains the build settings and the SPA rewrite to `/index.html` (excluding `/api/*`), so routes such as `/restaurants/1`, `/login`, `/checkout`, `/admin/dashboard` work on refresh and direct navigation.
 
-After changing `VITE_API_URL`, redeploy because Vite embeds `VITE_*` values at build time. If the deployed frontend reports a CORS error, make sure the exact Vercel URL (and preview pattern if needed) is included in `CORS_ORIGINS`, then restart/redeploy the backend.
+After changing `VITE_API_URL`, trigger a **new deployment** because Vite embeds `VITE_*` values at build time. The Vercel build fails fast if `VITE_API_URL` is missing, localhost, or a placeholder URL. If the deployed frontend reports a CORS error, make sure the exact Vercel URL (and preview pattern if needed) is included in `CORS_ORIGINS`, then restart/redeploy the backend. CORS uses `allowCredentials(false)` because FoodFlow authenticates with a Bearer token in the `Authorization` header rather than cookies.
 
 ### 12.4 Upload to GitHub
 
@@ -450,7 +455,7 @@ git remote add origin https://github.com/YOUR_USERNAME/foodflow.git
 git push -u origin main
 ```
 
-The root `.gitignore` excludes `node_modules`, `dist`, `target`, log files, `.env` files, Vercel metadata and the local `mysql-data` database. `package-lock.json`, `.env.example` templates, `docs/schema.sql` and the Dockerfile are included.
+The root `.gitignore` excludes `node_modules`, `dist`, `target`, log files, secret `.env` files, Vercel metadata and the local `mysql-data` database. `package-lock.json`, `.env.example` templates, `frontend/.env.development` (local backend URL only, no secrets), `docs/schema.sql` and the Dockerfile are included.
 
 ---
 
@@ -468,7 +473,20 @@ The root `.gitignore` excludes `node_modules`, `dist`, `target`, log files, `.en
 
 ---
 
-## 14. Troubleshooting: `HTTP 502` on the Home Page
+## 14. Troubleshooting: Production Dishes Error / API HTML Instead of JSON
+
+If the Vercel site loads but Popular Dishes shows an error such as `The FoodFlow API returned a web page instead of JSON` or `Production API URL is not configured`:
+
+1. Open the deployed JS bundle or browser Network tab: requests to `https://food-flow-umber-seven.vercel.app/api/foods` returning `200 text/html` mean the frontend was built **without `VITE_API_URL`** and is hitting Vercel's SPA rewrite.
+2. Deploy the Spring Boot backend + MySQL (Section 12.2) and confirm `https://YOUR_BACKEND/api/health` and `https://YOUR_BACKEND/api/foods` return JSON.
+3. In Vercel → Project → Settings → Environment Variables, set `VITE_API_URL` for Production and Preview to `https://YOUR_BACKEND` (no trailing slash required; `/api` optional).
+4. Trigger a **new deployment** (Deployments → Redeploy, or push a commit).
+5. In the backend hosting dashboard, set `CORS_ORIGINS=https://food-flow-umber-seven.vercel.app` and restart/redeploy the backend.
+6. Reload the Vercel site and confirm `/api/foods` in the browser Network tab now points to `YOUR_BACKEND` and returns `application/json`.
+
+---
+
+## 15. Troubleshooting: `HTTP 502` on the Home Page
 
 A `502 Bad Gateway` from the Vite dev server (`/api/...`) means the frontend is running but the Vite proxy cannot reach the Spring Boot backend on `http://localhost:8080`. The usual root cause is that the backend (and often the project-local MySQL on port `3307` that it depends on) is not running.
 
@@ -490,7 +508,7 @@ Both should return `200`. If the backend fails to start, check `backend/server.l
 
 ---
 
-## 15. Stop / Restart Cheat Sheet (Windows PowerShell)
+## 16. Stop / Restart Cheat Sheet (Windows PowerShell)
 
 ```powershell
 # Stop listening processes on dev ports (if needed)
