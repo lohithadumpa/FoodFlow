@@ -1,0 +1,8 @@
+target
+*.log
+*.err.log
+.env
+.env.*
+.git
+.idea
+.vscode

@@ -1,0 +1,10 @@
+/* FoodFlow global stylesheet entry — modular source files */
+@import './tokens.css';
+@import './components.css';
+@import './customer.css';
+@import './pages.css';
+@import './orders.css';
+@import './auth.css';
+@import './dashboard.css';
+@import './admin.css';
+@import './responsive.css';
