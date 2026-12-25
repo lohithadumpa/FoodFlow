@@ -3,15 +3,15 @@ FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 
 COPY pom.xml .
+COPY maven-settings.xml .
 COPY src ./src
 
 # Build once with retry/backoff. Maven Central can return HTTP 429 when Render's
-# shared build network is rate-limited. A single package run avoids the extra
-# dependency:go-offline resolution, and retries reuse the partially populated
-# local Maven repository (/root/.m2) inside this container.
+# shared build network is rate-limited. maven-settings.xml routes Maven Central
+# traffic through Google Cloud's public mirror, avoiding that IP-level throttle.
 RUN attempt=1; max_attempts=5; \
     while true; do \
-      mvn -B -ntp -DskipTests package && break; \
+      mvn -B -ntp -s maven-settings.xml -DskipTests package && break; \
       status=$?; \
       if [ "$attempt" -ge "$max_attempts" ]; then \
         echo "Maven build failed after ${max_attempts} attempts (exit ${status})."; \
